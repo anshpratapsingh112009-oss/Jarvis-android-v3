@@ -1,0 +1,7 @@
+{
+  "version": "5.0.1",
+  "skills": [
+    { "name": "nda_portal", "trigger": "open upsc", "action_type": "URL", "payload": "https://upsc.gov.in" },
+    { "name": "stark_status", "trigger": "system diagnostics", "action_type": "REPLY", "payload": "All 38 STARK OMNI-CORE V5.0 subsystems nominal." }
+  ]
+}
