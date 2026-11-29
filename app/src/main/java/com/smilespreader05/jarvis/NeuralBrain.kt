@@ -51,6 +51,7 @@ Available Tools:
 - termux: arg1=exact bash command (e.g. "pkg update -y && pkg install -y proot-distro && proot-distro install kali" or any Linux/Python script)
 - intent: arg1="settings:wifi" | "settings:bluetooth" | "settings:hotspot" | "settings:location" | "tel:1234567890" | any Android intent action
 - click_text: arg1=screen text to tap
+- type_text: arg1=text to type into active input box
 - whatsapp: arg1=phone/contact, arg2=message
 - save_fact: arg1=concise permanent fact about Boss
 - ledger: arg1="IN_CASH"|"IN_UPI"|"OUT_CASH"|"OUT_UPI", arg2="amount|note"
@@ -100,6 +101,7 @@ Available Tools:
         "clean_media" -> if (a1.contains("storage", true)) hw.getStorageInfo() else hw.deleteTodayScreenshots()
         "termux" -> hw.runTermuxCommand(a1)
         "intent" -> hw.runDynamicIntent(a1)
+        "type_text" -> if (JarvisAccessibilityService.instance?.typeText(a1) == true) "Typed: $a1" else "No input box found"
         "click_text" -> if (JarvisAccessibilityService.instance?.clickByText(a1) == true) "Clicked $a1" else "Text not found"
         "whatsapp" -> JarvisAccessibilityService.instance?.sendWhatsApp(a1, a2) ?: "Enable Accessibility first"
         "save_fact" -> { db.saveFact(a1); "Saved to Chronicle" }

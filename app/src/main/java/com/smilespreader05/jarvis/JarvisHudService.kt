@@ -1,3 +1,4 @@
+import android.view.inputmethod.InputMethodManager
 package com.smilespreader05.jarvis
 
 import android.app.*
@@ -94,7 +95,13 @@ class JarvisHudService : Service() {
                             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         }
                         wm?.updateViewLayout(container, params)
-                        if (expanded) input.requestFocus()
+                        if (expanded) {
+                            input.requestFocus()
+                            input.postDelayed({
+                                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                                imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                            }, 120)
+                        }
                     }
                     true
                 }
