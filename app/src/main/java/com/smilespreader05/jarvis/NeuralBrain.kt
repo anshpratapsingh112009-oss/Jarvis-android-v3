@@ -36,8 +36,7 @@ Available tools:
         val rawJson = callGroq("llama-3.1-8b-instant", sys, userQuery)
             ?: callGroq("llama-3.3-70b-versatile", sys, userQuery)
             ?: callGemini(sys, userQuery)
-            ?: return@withContext Pair("API keys missing or network unreachable. Please configure Groq/Gemini keys in Vault.", null)
-
+            ?: return@withContext Pair("API keys missing or network unreachable. Configure Groq/Gemini keys in Vault.", null)
         parseAndExecute(rawJson)
     }
 
@@ -54,13 +53,10 @@ Available tools:
                 val a = actions.getJSONObject(i)
                 logs.add(runTool(a.optString("tool"), a.optString("arg1"), a.optString("arg2")))
             }
-            val finalReply = if (logs.isEmpty()) reply else "$reply
-[${logs.joinToString(" | ")}]"
+            val finalReply = if (logs.isEmpty()) reply else "$reply\n[${logs.joinToString(" | ")}]"
             val codePair = if (code.isNotBlank()) Pair(lang, code) else null
             Pair(finalReply, codePair)
-        } catch (_: Exception) {
-            Pair(raw.take(800), null)
-        }
+        } catch (_: Exception) { Pair(raw.take(800), null) }
     }
 
     private fun runTool(tool: String, a1: String, a2: String): String = when (tool) {
@@ -73,9 +69,7 @@ Available tools:
             val parts = a2.split("|", limit = 2)
             val amt = parts[0].trim().toDoubleOrNull() ?: 0.0
             val note = parts.getOrElse(1) { "Entry" }
-            val kind = if (a1.startsWith("IN")) "IN" else "OUT"
-            val mode = if (a1.endsWith("UPI")) "UPI" else "CASH"
-            db.addLedger(kind, mode, amt, note)
+            db.addLedger(if (a1.startsWith("IN")) "IN" else "OUT", if (a1.endsWith("UPI")) "UPI" else "CASH", amt, note)
         }
         "create_skill" -> {
             val p1 = a1.split("|", limit = 2); val p2 = a2.split("|", limit = 2)
@@ -113,8 +107,7 @@ Available tools:
                 setRequestProperty("Content-Type", "application/json"); doOutput = true
             }
             val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts",
-                JSONArray().put(JSONObject().put("text", "$sys
-User: $usr")))))
+                JSONArray().put(JSONObject().put("text", "$sys\nUser: $usr")))))
             conn.outputStream.write(body.toString().toByteArray())
             if (conn.responseCode != 200) return null
             JSONObject(conn.inputStream.bufferedReader().readText())

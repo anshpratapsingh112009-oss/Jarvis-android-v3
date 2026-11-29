@@ -20,13 +20,10 @@ class JarvisDb(context: Context) : SQLiteOpenHelper(context, "jarvis_omni_v5.db"
         db.execSQL("CREATE TABLE skills(name TEXT PRIMARY KEY, trigger TEXT, action_type TEXT, payload TEXT)")
     }
     override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
-
     private fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
 
     fun saveFact(fact: String) {
-        writableDatabase.insert("chronicle", null, ContentValues().apply {
-            put("fact", fact); put("ts", now())
-        })
+        writableDatabase.insert("chronicle", null, ContentValues().apply { put("fact", fact); put("ts", now()) })
     }
 
     fun getAllFacts(): List<String> {
@@ -73,25 +70,20 @@ class JarvisDb(context: Context) : SQLiteOpenHelper(context, "jarvis_omni_v5.db"
 
     fun exportBackup(context: Context): String {
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir
-        val csvFile = File(dir, "jarvis_ledger_backup.csv")
-        val sb = StringBuilder("ID,Kind,Mode,Amount,Note,Timestamp
-")
+        val sb = StringBuilder("ID,Kind,Mode,Amount,Note,Timestamp\n")
         val jArr = JSONArray()
         readableDatabase.rawQuery("SELECT id, kind, mode, amount, note, ts FROM ledger", null).use { c ->
             while (c.moveToNext()) {
-                sb.append("${c.getInt(0)},${c.getString(1)},${c.getString(2)},${c.getDouble(3)},"${c.getString(4)}",${c.getString(5)}
-")
+                sb.append("${c.getInt(0)},${c.getString(1)},${c.getString(2)},${c.getDouble(3)},\"${c.getString(4)}\",${c.getString(5)}\n")
                 jArr.put(JSONObject().apply {
                     put("kind", c.getString(1)); put("mode", c.getString(2))
                     put("amount", c.getDouble(3)); put("note", c.getString(4)); put("ts", c.getString(5))
                 })
             }
         }
-        csvFile.writeText(sb.toString())
-        val jsonFile = File(dir, "jarvis_full_backup.json")
-        jsonFile.writeText(JSONObject().apply {
-            put("facts", JSONArray(getAllFacts()))
-            put("ledger", jArr)
+        File(dir, "jarvis_ledger_backup.csv").writeText(sb.toString())
+        File(dir, "jarvis_full_backup.json").writeText(JSONObject().apply {
+            put("facts", JSONArray(getAllFacts())); put("ledger", jArr)
         }.toString(2))
         return "Exported CSV & JSON to: ${dir.absolutePath}"
     }
