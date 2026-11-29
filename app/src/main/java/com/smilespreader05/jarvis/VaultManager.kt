@@ -35,11 +35,11 @@ class VaultManager(context: Context) {
     }
 
     var groqKey: String
-        get() = prefs.getString("groq_key", "") ?: ""
+        get() = (prefs.getString("groq_key", "") ?: "").replace(Regex("\s+"), "")
         set(v) = prefs.edit().putString("groq_key", v.trim()).apply()
 
     var geminiKey: String
-        get() = prefs.getString("gemini_key", "") ?: ""
+        get() = (prefs.getString("gemini_key", "") ?: "").replace(Regex("\s+"), "")
         set(v) = prefs.edit().putString("gemini_key", v.trim()).apply()
 
     var wakeWordEnabled: Boolean
