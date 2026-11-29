@@ -2,8 +2,6 @@ package com.smilespreader05.jarvis
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class HudAlertState { ONLINE_CYAN, THINKING_YELLOW, AEGIS_RED }
@@ -22,25 +20,16 @@ object HudBus {
 }
 
 class VaultManager(context: Context) {
-    private val prefs: SharedPreferences = try {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context, "stark_vault_v5", masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    } catch (_: Exception) {
-        context.getSharedPreferences("stark_vault_fallback", Context.MODE_PRIVATE)
-    }
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("stark_vault_v5_solid", Context.MODE_PRIVATE)
 
     var groqKey: String
-        get() = (prefs.getString("groq_key", "") ?: "").replace(Regex("\s+"), "")
-        set(v) = prefs.edit().putString("groq_key", v.trim()).apply()
+        get() = (prefs.getString("groq_key", "") ?: "").replace(Regex("\\s+"), "")
+        set(v) = prefs.edit().putString("groq_key", v.replace(Regex("\\s+"), "")).commit().let {}
 
     var geminiKey: String
-        get() = (prefs.getString("gemini_key", "") ?: "").replace(Regex("\s+"), "")
-        set(v) = prefs.edit().putString("gemini_key", v.trim()).apply()
+        get() = (prefs.getString("gemini_key", "") ?: "").replace(Regex("\\s+"), "")
+        set(v) = prefs.edit().putString("gemini_key", v.replace(Regex("\\s+"), "")).commit().let {}
 
     var wakeWordEnabled: Boolean
         get() = prefs.getBoolean("wake_enabled", false)
