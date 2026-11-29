@@ -46,7 +46,7 @@ class VoiceDuplexEngine(
 
     fun speak(text: String) {
         if (isMuted) { resumeLoopIfNeeded(); return }
-        val clean = text.replace(Regex("[*#`\[\]]"), "").take(450)
+        val clean = text.replace("*", "").replace("#", "").replace("`", "").take(450)
         val hasHindi = clean.any { it in 'ऀ'..'ॿ' }
         tts?.language = if (hasHindi) Locale("hi", "IN") else Locale("en", "IN")
         tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "JARVIS_UTT")

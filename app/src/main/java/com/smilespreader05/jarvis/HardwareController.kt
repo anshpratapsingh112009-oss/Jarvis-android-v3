@@ -16,13 +16,13 @@ import android.provider.Telephony
 import androidx.core.content.ContextCompat
 
 class HardwareController(private val ctx: Context) {
-    fun setTorch(on: Boolean): String = try {
+    fun setTorch(on: Boolean): String { return try {
         val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val id = cm.cameraIdList.firstOrNull() ?: return "No flash found."
         cm.setTorchMode(id, on)
         vibrate(50)
         if (on) "Torch activated." else "Torch turned off."
-    } catch (e: Exception) { "Torch error: ${e.message}" }
+    } catch (e: Exception) { "Torch error: ${e.message}" } }
 
     fun getBatteryInfo(): String {
         val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
