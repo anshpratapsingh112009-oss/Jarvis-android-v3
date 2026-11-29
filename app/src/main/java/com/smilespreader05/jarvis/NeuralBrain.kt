@@ -26,8 +26,9 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
     suspend fun think(userQuery: String): Pair<String, Pair<String, String>?> = withContext(Dispatchers.IO) {
         val sys = systemPrompt()
         val errs = mutableListOf<String>()
-        val rawJson = callGroq("llama-3.1-8b-instant", sys, userQuery, errs)
-            ?: callGroq("llama-3.3-70b-versatile", sys, userQuery, errs)
+        val rawJson = callGroq("openai/gpt-oss-20b", sys, userQuery, errs)
+            ?: callGroq("openai/gpt-oss-120b", sys, userQuery, errs)
+            ?: callGroqAuto(sys, userQuery, errs)
             ?: callGemini("gemini-2.5-flash", sys, userQuery, errs)
             ?: callGemini("gemini-2.5-flash-lite", sys, userQuery, errs)
             ?: return@withContext Pair("AI Connection Diagnostics:\n${errs.joinToString("\n")}", null)
@@ -72,6 +73,25 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
         }
         "scan_url" -> AegisScanner.scanText(a1)
         else -> "Executed $tool"
+    }
+
+
+    private fun callGroqAuto(sys: String, usr: String, errs: MutableList<String>): String? {
+        val key = vault.groqKey; if (key.isBlank()) return null
+        return try {
+            val c = (URL("https://api.groq.com/openai/v1/models").openConnection() as HttpURLConnection).apply {
+                setRequestProperty("Authorization", "Bearer $key"); connectTimeout = 6000; readTimeout = 6000
+            }
+            if (c.responseCode != 200) return null
+            val arr = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("data")
+            for (i in 0 until arr.length()) {
+                val id = arr.getJSONObject(i).getString("id")
+                if (!id.contains("whisper", true) && !id.contains("guard", true)) {
+                    callGroq(id, sys, usr, errs)?.let { return it }
+                }
+            }
+            null
+        } catch (_: Exception) { null }
     }
 
     private fun callGroq(model: String, sys: String, usr: String, errs: MutableList<String>): String? {
