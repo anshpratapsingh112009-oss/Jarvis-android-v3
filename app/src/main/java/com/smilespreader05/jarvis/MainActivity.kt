@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().border(1.dp, Color(0xFF132A46), RoundedCornerShape(8.dp)).padding(8.dp)
             ) {
-                items(logs) { line ->
+                items(logs.reversed()) { line ->
                     Text(line, color = Color(0xFFE0F7FA), fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp))
                 }
             }
