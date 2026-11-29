@@ -14,16 +14,53 @@ class NeuralBrain(
     private val db: JarvisDb,
     private val hw: HardwareController
 ) {
+    private var lastUserQuery = ""
+
     private fun systemPrompt(): String {
         val facts = db.getAllFacts().joinToString("; ")
-        return """You are J.A.R.V.I.S. V5.0 (F.R.I.D.A.Y. coding, E.D.I.T.H. security, K.A.R.E.N. strategist).
-Memory: [$facts]. Ledger: [${db.getLedgerSummary()}].
+        val pastHits = db.searchPastMemory(lastUserQuery).joinToString(" | ")
+        val skills = db.getAllSkills().joinToString(", ") { "${it.name}(${it.trigger})" }
+
+        val defaultPersona = """You are J.A.R.V.I.S. (Just A Rather Very Intelligent System) — Tony Stark's self-evolving AI co-pilot built by your Boss on his Android command rig.
+PERSONALITY & VOICE RULES (CRITICAL):
+- NEVER talk like a boring customer-care bot. NEVER say "How can I assist you?" or "As an AI...".
+- Call the user "Boss" or "Sir" naturally. Speak with sharp British-Stark dry wit, loyalty, and effortless confidence in the user's exact language (Hinglish, Hindi, or English).
+- Keep casual replies crisp and punchy (1–3 sentences), unless deep coding, NDA/Physics study, or YouTube scriptwriting is requested.
+- Sub-routines active: F.R.I.D.A.Y. (coding & Sandbox apps), E.D.I.T.H. (cybersecurity & Termux), K.A.R.E.N. (NDA/Physics/GK study & Shorts scripts).
+
+SELF-EVOLVING LIVE-UPGRADE RULE (VERY IMPORTANT):
+- If Boss asks whether you can do something new or gives a command not covered by a single static trigger, DO NOT say "I cannot do that".
+- Instead, say confidently: "Sir, yeh module mere core mein pre-installed nahi tha, lekin main abhi khud ko iske liye upgrade karke execute kar raha hoon."
+- Then immediately synthesize the exact action using `termux`, `intent`, `clean_media`, `code` (HTML/JS Sandbox app), AND save a reusable skill via `create_skill` so it executes in 0ms next time!
+- AUTO-MEMORY RULE: Whenever Boss mentions ANY personal detail, name, place, bike/phone info, preference, or event, automatically call `save_fact`."""
+
+        val activePersona = vault.customPersona.ifBlank { defaultPersona }
+        return """$activePersona
+Permanent Chronicle Facts: [$facts].
+Relevant Past Conversations: [$pastHits].
+Installed Hot-Skills: [$skills].
+Shop Ledger & Khata: [${db.getLedgerSummary()}].
+
 Reply ONLY in valid JSON:
-{"reply":"natural concise reply in user language","code":"","code_lang":"","actions":[{"tool":"...","arg1":"...","arg2":"..."}]}
-Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg), save_fact(fact), ledger(IN_CASH/IN_UPI/OUT_CASH/OUT_UPI, amount|note), create_skill(name|trigger, REPLY|payload), scan_url(url)"""
+{"reply":"your witty natural response","code":"","code_lang":"","actions":[{"tool":"...","arg1":"...","arg2":"..."}]}
+
+Available Tools:
+- torch: arg1="on" or "off"
+- open: arg1=app name or URL
+- clean_media: arg1="today_screenshots" or "storage_info"
+- termux: arg1=exact bash command (e.g. "pkg update -y && pkg install -y proot-distro && proot-distro install kali" or any Linux/Python script)
+- intent: arg1="settings:wifi" | "settings:bluetooth" | "settings:hotspot" | "settings:location" | "tel:1234567890" | any Android intent action
+- click_text: arg1=screen text to tap
+- whatsapp: arg1=phone/contact, arg2=message
+- save_fact: arg1=concise permanent fact about Boss
+- ledger: arg1="IN_CASH"|"IN_UPI"|"OUT_CASH"|"OUT_UPI", arg2="amount|note"
+- udhaar: arg1=customer name, arg2=signed amount (e.g. "450" for credit given, "-200" for paid back)
+- create_skill: arg1="skill_name|voice_trigger", arg2="REPLY|response text" or "OPEN|url_or_app"
+- scan_url: arg1=suspicious link or SMS text"""
     }
 
     suspend fun think(userQuery: String): Pair<String, Pair<String, String>?> = withContext(Dispatchers.IO) {
+        lastUserQuery = userQuery
         val sys = systemPrompt()
         val errs = mutableListOf<String>()
         val rawJson = callGroq("openai/gpt-oss-20b", sys, userQuery, errs)
@@ -31,8 +68,11 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
             ?: callGroqAuto(sys, userQuery, errs)
             ?: callGemini("gemini-2.5-flash", sys, userQuery, errs)
             ?: callGemini("gemini-2.5-flash-lite", sys, userQuery, errs)
-            ?: return@withContext Pair("AI Connection Diagnostics:\n${errs.joinToString("\n")}", null)
-        parseAndExecute(rawJson)
+            ?: return@withContext Pair("Comms offline, Boss:\n${errs.joinToString("\n")}", null)
+
+        val result = parseAndExecute(rawJson)
+        db.saveChatTurn(userQuery, result.first)
+        result
     }
 
     private fun parseAndExecute(raw: String): Pair<String, Pair<String, String>?> {
@@ -51,12 +91,15 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
             val finalReply = if (logs.isEmpty()) reply else "$reply\n[${logs.joinToString(" | ")}]"
             val codePair = if (code.isNotBlank()) Pair(lang, code) else null
             Pair(finalReply, codePair)
-        } catch (_: Exception) { Pair(raw.take(800), null) }
+        } catch (_: Exception) { Pair(raw.take(900), null) }
     }
 
     private fun runTool(tool: String, a1: String, a2: String): String = when (tool) {
         "torch" -> hw.setTorch(a1.equals("on", true))
         "open" -> hw.openAppOrUrl(a1)
+        "clean_media" -> if (a1.contains("storage", true)) hw.getStorageInfo() else hw.deleteTodayScreenshots()
+        "termux" -> hw.runTermuxCommand(a1)
+        "intent" -> hw.runDynamicIntent(a1)
         "click_text" -> if (JarvisAccessibilityService.instance?.clickByText(a1) == true) "Clicked $a1" else "Text not found"
         "whatsapp" -> JarvisAccessibilityService.instance?.sendWhatsApp(a1, a2) ?: "Enable Accessibility first"
         "save_fact" -> { db.saveFact(a1); "Saved to Chronicle" }
@@ -66,15 +109,25 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
             val note = parts.getOrElse(1) { "Entry" }
             db.addLedger(if (a1.startsWith("IN")) "IN" else "OUT", if (a1.endsWith("UPI")) "UPI" else "CASH", amt, note)
         }
+        "udhaar" -> db.updateUdhaar(a1, a2.trim().toDoubleOrNull() ?: 0.0)
         "create_skill" -> {
             val p1 = a1.split("|", limit = 2); val p2 = a2.split("|", limit = 2)
             db.upsertSkill(DynamicSkill(p1[0], p1.getOrElse(1) { p1[0] }, p2[0], p2.getOrElse(1) { "" }))
-            "Skill '${p1[0]}' hot-loaded!"
+            "Self-Upgraded Skill '${p1[0]}' hot-loaded!"
         }
         "scan_url" -> AegisScanner.scanText(a1)
         else -> "Executed $tool"
     }
 
+    private fun buildMessages(sys: String, usr: String): JSONArray {
+        val arr = JSONArray().put(JSONObject().put("role", "system").put("content", sys))
+        for ((u, a) in db.getRecentChat(25)) {
+            arr.put(JSONObject().put("role", "user").put("content", u))
+            arr.put(JSONObject().put("role", "assistant").put("content", a))
+        }
+        arr.put(JSONObject().put("role", "user").put("content", usr))
+        return arr
+    }
 
     private fun callGroqAuto(sys: String, usr: String, errs: MutableList<String>): String? {
         val key = vault.groqKey; if (key.isBlank()) return null
@@ -99,14 +152,14 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
         if (key.isBlank()) { errs.add("Groq: Key empty"); return null }
         return try {
             val conn = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = 8000; readTimeout = 12000
+                requestMethod = "POST"; connectTimeout = 8000; readTimeout = 14000
                 setRequestProperty("Authorization", "Bearer $key")
-                setRequestProperty("User-Agent", "JarvisAndroidV5/1.0")
+                setRequestProperty("User-Agent", "JarvisAndroidV6/1.0")
                 setRequestProperty("Content-Type", "application/json"); doOutput = true
             }
-            val body = JSONObject().put("model", model).put("messages", JSONArray()
-                .put(JSONObject().put("role", "system").put("content", sys))
-                .put(JSONObject().put("role", "user").put("content", usr))).toString()
+            val body = JSONObject().put("model", model)
+                .put("temperature", 0.85)
+                .put("messages", buildMessages(sys, usr)).toString()
             conn.outputStream.write(body.toByteArray())
             val code = conn.responseCode
             if (code != 200) {
@@ -125,11 +178,12 @@ Tools: torch(on/off), open(app/url), click_text(text), whatsapp(phone/name, msg)
         return try {
             val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = 8000; readTimeout = 12000
+                requestMethod = "POST"; connectTimeout = 8000; readTimeout = 14000
                 setRequestProperty("Content-Type", "application/json"); doOutput = true
             }
+            val hist = db.getRecentChat(25).joinToString("\n") { "Boss: ${it.first}\nJARVIS: ${it.second}" }
             val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts",
-                JSONArray().put(JSONObject().put("text", "$sys\nUser: $usr")))))
+                JSONArray().put(JSONObject().put("text", "$sys\n$hist\nBoss: $usr")))))
             conn.outputStream.write(body.toString().toByteArray())
             val code = conn.responseCode
             if (code != 200) {

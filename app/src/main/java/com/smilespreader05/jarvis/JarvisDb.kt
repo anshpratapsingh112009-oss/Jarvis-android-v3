@@ -9,82 +9,143 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 data class DynamicSkill(val name: String, val trigger: String, val actionType: String, val payload: String)
 
-class JarvisDb(context: Context) : SQLiteOpenHelper(context, "jarvis_omni_v5.db", null, 1) {
+class JarvisDb(context: Context) : SQLiteOpenHelper(context, "jarvis_omni_v6.db", null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE chronicle(id INTEGER PRIMARY KEY AUTOINCREMENT, fact TEXT, ts TEXT)")
-        db.execSQL("CREATE TABLE ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, mode TEXT, amount REAL, note TEXT, ts TEXT)")
+        db.execSQL("CREATE TABLE chronicle(id INTEGER PRIMARY KEY AUTOINCREMENT, fact TEXT UNIQUE, ts TEXT)")
+        db.execSQL("CREATE TABLE ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, mode TEXT, amount REAL, note TEXT, ts TEXT)")
+        db.execSQL("CREATE TABLE udhaar(id INTEGER PRIMARY KEY AUTOINCREMENT, customer TEXT, amount REAL, note TEXT, ts TEXT)")
         db.execSQL("CREATE TABLE skills(name TEXT PRIMARY KEY, trigger TEXT, action_type TEXT, payload TEXT)")
+        db.execSQL("CREATE TABLE chat_logs(id INTEGER PRIMARY KEY AUTOINCREMENT, user_msg TEXT, bot_msg TEXT, ts TEXT)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+
     private fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
 
+    fun saveChatTurn(u: String, b: String) {
+        writableDatabase.insert("chat_logs", null, ContentValues().apply {
+            put("user_msg", u); put("bot_msg", b); put("ts", now())
+        })
+    }
+
+    fun getRecentChat(limit: Int = 25): List<Pair<String, String>> {
+        val list = mutableListOf<Pair<String, String>>()
+        readableDatabase.rawQuery("SELECT user_msg, bot_msg FROM chat_logs ORDER BY id DESC LIMIT $limit", null).use { c ->
+            while (c.moveToNext()) list.add(Pair(c.getString(0), c.getString(1)))
+        }
+        return list.reversed()
+    }
+
+    fun searchPastMemory(query: String): List<String> {
+        val words = query.lowercase().split(Regex("\\W+")).filter { it.length > 3 }.take(4)
+        if (words.isEmpty()) return emptyList()
+        val hits = mutableListOf<String>()
+        for (w in words) {
+            readableDatabase.rawQuery(
+                "SELECT user_msg, bot_msg, ts FROM chat_logs WHERE LOWER(user_msg) LIKE ? OR LOWER(bot_msg) LIKE ? ORDER BY id DESC LIMIT 3",
+                arrayOf("%$w%", "%$w%")
+            ).use { c ->
+                while (c.moveToNext()) {
+                    hits.add("[${c.getString(2)}] Boss: ${c.getString(0)} -> JARVIS: ${c.getString(1).take(120)}")
+                }
+            }
+        }
+        return hits.distinct().take(6)
+    }
+
     fun saveFact(fact: String) {
-        writableDatabase.insert("chronicle", null, ContentValues().apply { put("fact", fact); put("ts", now()) })
+        writableDatabase.insertWithOnConflict("chronicle", null, ContentValues().apply {
+            put("fact", fact.trim()); put("ts", now())
+        }, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
     fun getAllFacts(): List<String> {
-        val list = mutableListOf<String>()
-        readableDatabase.rawQuery("SELECT fact FROM chronicle ORDER BY id DESC LIMIT 30", null).use { c ->
-            while (c.moveToNext()) list.add(c.getString(0))
+        val out = mutableListOf<String>()
+        readableDatabase.rawQuery("SELECT fact FROM chronicle ORDER BY id DESC LIMIT 100", null).use { c ->
+            while (c.moveToNext()) out.add(c.getString(0))
         }
-        return list
+        return out
     }
 
-    fun addLedger(kind: String, mode: String, amount: Double, note: String): String {
+    fun addLedger(type: String, mode: String, amount: Double, note: String): String {
         writableDatabase.insert("ledger", null, ContentValues().apply {
-            put("kind", kind); put("mode", mode); put("amount", amount); put("note", note); put("ts", now())
+            put("type", type.uppercase()); put("mode", mode.uppercase())
+            put("amount", amount); put("note", note); put("ts", now())
         })
-        return getLedgerSummary()
+        return "Recorded: $type ₹$amount ($mode) - $note"
+    }
+
+    fun addUdhaar(customer: String, delta: Double, note: String): String {
+        val cleanName = customer.trim()
+        writableDatabase.insert("udhaar", null, ContentValues().apply {
+            put("customer", cleanName); put("amount", delta); put("note", note); put("ts", now())
+        })
+        var bal = 0.0
+        readableDatabase.rawQuery("SELECT SUM(amount) FROM udhaar WHERE LOWER(customer) = ?", arrayOf(cleanName.lowercase())).use { c ->
+            if (c.moveToFirst()) bal = c.getDouble(0)
+        }
+        return "Khata updated for $cleanName: ${if (delta >= 0) "+₹$delta" else "-₹${-delta}"} ($note). Net Udhaar: ₹$bal"
     }
 
     fun getLedgerSummary(): String {
-        var inc = 0.0; var exp = 0.0; var upi = 0.0; var cash = 0.0
-        readableDatabase.rawQuery("SELECT kind, mode, amount FROM ledger", null).use { c ->
+        var inCash = 0.0; var inUpi = 0.0; var outTotal = 0.0; var udhaarTotal = 0.0
+        readableDatabase.rawQuery("SELECT type, mode, SUM(amount) FROM ledger GROUP BY type, mode", null).use { c ->
             while (c.moveToNext()) {
-                val k = c.getString(0); val m = c.getString(1); val a = c.getDouble(2)
-                if (k == "IN") { inc += a; if (m == "UPI") upi += a else cash += a }
-                else { exp += a; if (m == "UPI") upi -= a else cash -= a }
+                val t = c.getString(0); val m = c.getString(1); val s = c.getDouble(2)
+                if (t == "IN" && m == "CASH") inCash += s
+                else if (t == "IN" && m == "UPI") inUpi += s
+                else if (t == "OUT") outTotal += s
             }
         }
-        return "Balance: Rs.${"%.2f".format(inc - exp)} (Cash: Rs.${"%.2f".format(cash)}, UPI: Rs.${"%.2f".format(upi)})"
+        readableDatabase.rawQuery("SELECT SUM(amount) FROM udhaar", null).use { c ->
+            if (c.moveToFirst()) udhaarTotal = c.getDouble(0)
+        }
+        return "Cash In: ₹$inCash | UPI In: ₹$inUpi | Expense: ₹$outTotal | Net Balance: ₹${inCash + inUpi - outTotal} | Total Market Udhaar: ₹$udhaarTotal"
     }
 
-    fun upsertSkill(s: DynamicSkill) {
+    fun upsertSkill(skill: DynamicSkill) {
         writableDatabase.insertWithOnConflict("skills", null, ContentValues().apply {
-            put("name", s.name); put("trigger", s.trigger.lowercase())
-            put("action_type", s.actionType); put("payload", s.payload)
+            put("name", skill.name); put("trigger", skill.trigger.lowercase())
+            put("action_type", skill.actionType); put("payload", skill.payload)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun getSkills(): List<DynamicSkill> {
-        val list = mutableListOf<DynamicSkill>()
+    fun matchSkill(input: String): DynamicSkill? {
+        val q = input.lowercase()
         readableDatabase.rawQuery("SELECT name, trigger, action_type, payload FROM skills", null).use { c ->
-            while (c.moveToNext()) list.add(DynamicSkill(c.getString(0), c.getString(1), c.getString(2), c.getString(3)))
-        }
-        return list
-    }
-
-    fun exportBackup(context: Context): String {
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir
-        val sb = StringBuilder("ID,Kind,Mode,Amount,Note,Timestamp\n")
-        val jArr = JSONArray()
-        readableDatabase.rawQuery("SELECT id, kind, mode, amount, note, ts FROM ledger", null).use { c ->
             while (c.moveToNext()) {
-                sb.append("${c.getInt(0)},${c.getString(1)},${c.getString(2)},${c.getDouble(3)},\"${c.getString(4)}\",${c.getString(5)}\n")
-                jArr.put(JSONObject().apply {
-                    put("kind", c.getString(1)); put("mode", c.getString(2))
-                    put("amount", c.getDouble(3)); put("note", c.getString(4)); put("ts", c.getString(5))
-                })
+                val trig = c.getString(1)
+                if (trig.isNotBlank() && q.contains(trig)) {
+                    return DynamicSkill(c.getString(0), trig, c.getString(2), c.getString(3))
+                }
             }
         }
-        File(dir, "jarvis_ledger_backup.csv").writeText(sb.toString())
-        File(dir, "jarvis_full_backup.json").writeText(JSONObject().apply {
-            put("facts", JSONArray(getAllFacts())); put("ledger", jArr)
-        }.toString(2))
-        return "Exported CSV & JSON to: ${dir.absolutePath}"
+        return null
+    }
+
+    fun exportBackup(): String {
+        return try {
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dir.exists()) dir.mkdirs()
+            val csv = File(dir, "JARVIS_Shop_Ledger.csv")
+            val sb = StringBuilder("ID,Type,Mode,Amount,Note,Timestamp\n")
+            readableDatabase.rawQuery("SELECT id, type, mode, amount, note, ts FROM ledger ORDER BY id DESC", null).use { c ->
+                while (c.moveToNext()) {
+                    sb.append("${c.getInt(0)},${c.getString(1)},${c.getString(2)},${c.getDouble(3)},\"${c.getString(4)}\",${c.getString(5)}\n")
+                }
+            }
+            csv.writeText(sb.toString())
+            val jsonFile = File(dir, "JARVIS_Full_Memory_Backup.json")
+            val root = JSONObject().put("facts", JSONArray(getAllFacts())).put("summary", getLedgerSummary())
+            jsonFile.writeText(root.toString(2))
+            "Backup exported to Downloads/JARVIS_Shop_Ledger.csv & JARVIS_Full_Memory_Backup.json"
+        } catch (e: Exception) {
+            "Backup failed: ${e.message}"
+        }
     }
 }

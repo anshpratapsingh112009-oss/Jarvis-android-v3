@@ -40,7 +40,7 @@ class JarvisHudService : Service() {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 40; y = 260 }
 
         var expanded = false
@@ -88,6 +88,13 @@ class JarvisHudService : Service() {
                     if (kotlin.math.abs(ev.rawX - tx) < 12 && kotlin.math.abs(ev.rawY - ty) < 12) {
                         expanded = !expanded
                         panel.visibility = if (expanded) View.VISIBLE else View.GONE
+                        params.flags = if (expanded) {
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        } else {
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        }
+                        wm?.updateViewLayout(container, params)
+                        if (expanded) input.requestFocus()
                     }
                     true
                 }

@@ -29,7 +29,7 @@ class SandboxActivity : ComponentActivity() {
             var previewMode by remember { mutableStateOf(lang.lowercase() in listOf("html", "css", "js", "javascript")) }
             Column(Modifier.fillMaxSize().background(Color(0xFF060B14)).padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("F.R.I.D.A.Y. SANDBOX [${lang.uppercase()}]", color = Color(0xFF00E5FF))
+                    Text("SANDBOX [${lang.uppercase()}]", color = Color(0xFF00E5FF), maxLines = 1)
                     Row {
                         TextButton(onClick = { previewMode = !previewMode }) {
                             Text(if (previewMode) "VIEW CODE" else "RUN WEB", color = Color(0xFFFFD600))
@@ -38,8 +38,8 @@ class SandboxActivity : ComponentActivity() {
                             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("CODE", code))
                             Toast.makeText(this@SandboxActivity, "Copied!", Toast.LENGTH_SHORT).show()
-                        }) { Text("COPY", color = Color(0xFF00E676)) }
-                        TextButton(onClick = { finish() }) { Text("CLOSE", color = Color(0xFFFF1744)) }
+                        }) { Text("COPY", color = Color(0xFF00E676), maxLines = 1) }
+                        TextButton(onClick = { finish() }) { Text("EXIT", color = Color(0xFFFF1744), maxLines = 1) }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -53,7 +53,7 @@ class SandboxActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             WebView(ctx).apply {
-                                settings.javaScriptEnabled = true
+                                settings.javaScriptEnabled = true; settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                                 loadDataWithBaseURL(null, htmlDoc, "text/html", "UTF-8", null)
                             }
                         }

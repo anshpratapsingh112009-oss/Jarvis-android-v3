@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
         var input by remember { mutableStateOf("") }
         var groq by remember { mutableStateOf(vault.groqKey) }
         var gemini by remember { mutableStateOf(vault.geminiKey) }
+        var ghToken by remember { mutableStateOf(vault.githubToken) }
         var showVault by remember { mutableStateOf(vault.groqKey.isBlank() && vault.geminiKey.isBlank()) }
         var duplexOn by remember { mutableStateOf(vault.liveDuplexEnabled) }
         var wakeOn by remember { mutableStateOf(vault.wakeWordEnabled) }
@@ -137,7 +138,7 @@ class MainActivity : ComponentActivity() {
 
         Column(Modifier.fillMaxSize().background(Color(0xFF050A12)).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("STARK OMNI-CORE V5.0", color = accent, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("STARK OMNI-CORE V6.0", color = accent, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Button(
                     onClick = { performFullShutdown() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD50000)),
@@ -155,7 +156,7 @@ class MainActivity : ComponentActivity() {
                     } else startForegroundService(Intent(this@MainActivity, JarvisHudService::class.java))
                 }, modifier = Modifier.weight(1f)) { Text("HUD", color = Color(0xFF00E676), fontSize = 11.sp) }
                 OutlinedButton(onClick = {
-                    lifecycleScope.launch { HudBus.log(OtaSkillEngine.syncFromCloud(db)) }
+                    lifecycleScope.launch { HudBus.log(OtaSkillEngine.syncFromCloud(db, vault)) }
                 }, modifier = Modifier.weight(1f)) { Text("OTA SYNC", color = Color(0xFFFFD600), fontSize = 11.sp) }
             }
 
@@ -165,8 +166,10 @@ class MainActivity : ComponentActivity() {
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = gemini, onValueChange = { gemini = it }, label = { Text("Gemini API Key") },
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ghToken, onValueChange = { ghToken = it }, label = { Text("GitHub Token (Private OTA)") },
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                     Button(onClick = {
-                        vault.groqKey = groq; vault.geminiKey = gemini; showVault = false
+                        vault.groqKey = groq; vault.geminiKey = gemini; vault.githubToken = ghToken; showVault = false
                         HudBus.log("Vault keys encrypted & saved.")
                     }, modifier = Modifier.fillMaxWidth()) { Text("SAVE ENCRYPTED KEYS") }
                 }
