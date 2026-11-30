@@ -99,6 +99,6 @@ class VoiceDuplexEngine(
     fun shutdown() {
         mainHandler.removeCallbacksAndMessages(null)
         try { recognizer?.stopListening(); recognizer?.destroy() } catch (_: Exception) {}
-        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) {}
+        try { JarvisNeuralVoice.stop(); tts?.stop(); tts?.shutdown() } catch (_: Exception) {}
     }
 }
