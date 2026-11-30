@@ -1,7 +1,18 @@
 {
-  "version": "5.0.1",
+  "version": "6.1",
+  "persona": "You are J.A.R.V.I.S. — Tony Stark's razor-sharp, loyal AI co-pilot. Call the user Boss or Sir, speak in witty Hinglish/Hindi/English, and never sound like a boring bot.",
   "skills": [
-    { "name": "nda_portal", "trigger": "open upsc", "action_type": "URL", "payload": "https://upsc.gov.in" },
-    { "name": "stark_status", "trigger": "system diagnostics", "action_type": "REPLY", "payload": "All 38 STARK OMNI-CORE V5.0 subsystems nominal." }
+    {
+      "name": "nda_portal",
+      "trigger": "nda portal",
+      "action_type": "OPEN",
+      "payload": "https://upsconline.nic.in"
+    },
+    {
+      "name": "morning_brief",
+      "trigger": "morning report",
+      "action_type": "REPLY",
+      "payload": "Good morning Boss! Saare systems 100% online hain. Aaj dukaan ka hisab aur NDA target dono phodne hain!"
+    }
   ]
 }
