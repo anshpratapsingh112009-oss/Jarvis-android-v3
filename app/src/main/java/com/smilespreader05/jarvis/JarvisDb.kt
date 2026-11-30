@@ -128,7 +128,7 @@ class JarvisDb(context: Context) : SQLiteOpenHelper(context, "jarvis_omni_v6.db"
         return null
     }
 
-    fun exportBackup(): String {
+    fun exportBackup(ctx: Context? = null): String {
         return try {
             val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             if (!dir.exists()) dir.mkdirs()
@@ -148,4 +148,28 @@ class JarvisDb(context: Context) : SQLiteOpenHelper(context, "jarvis_omni_v6.db"
             "Backup failed: ${e.message}"
         }
     }
+
+    fun getAllSkills(): List<DynamicSkill> {
+        val list = mutableListOf<DynamicSkill>()
+        readableDatabase.rawQuery("SELECT name, trigger, action_type, payload FROM skills", null).use { c ->
+            while (c.moveToNext()) {
+                list.add(DynamicSkill(c.getString(0), c.getString(1), c.getString(2), c.getString(3)))
+            }
+        }
+        return list
+    }
+
+    fun getSkills(): List<DynamicSkill> = getAllSkills()
+
+    fun updateUdhaar(customer: String, delta: Double): String {
+        writableDatabase.execSQL("CREATE TABLE IF NOT EXISTS udhaar_khata (customer TEXT PRIMARY KEY, balance REAL)")
+        var cur = 0.0
+        readableDatabase.rawQuery("SELECT balance FROM udhaar_khata WHERE customer=?", arrayOf(customer.trim())).use { c ->
+            if (c.moveToFirst()) cur = c.getDouble(0)
+        }
+        val next = cur + delta
+        writableDatabase.execSQL("INSERT OR REPLACE INTO udhaar_khata (customer, balance) VALUES (?, ?)", arrayOf(customer.trim(), next))
+        return "Udhaar updated for ${customer.trim()}: ₹$next"
+    }
+
 }
