@@ -30,6 +30,46 @@ class HardwareController(private val ctx: Context) {
         }
     }
 
+    
+    fun getBatteryInfo(): String = getBatteryStatus()
+    fun getNetworkInfo(): String = getNetworkStatus()
+
+    fun getLocation(): String {
+        return try {
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+            val loc = lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                ?: lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+            if (loc != null) "GPS: ${loc.latitude}, ${loc.longitude}" else "GPS: Location unavailable (enable GPS)."
+        } catch (_: Exception) { "GPS: Permission required." }
+    }
+
+    fun readRecentSms(): String {
+        return try {
+            val sb = StringBuilder()
+            ctx.contentResolver.query(Uri.parse("content://sms/inbox"), arrayOf("address", "body"), null, null, "date DESC LIMIT 3")?.use { c ->
+                while (c.moveToNext()) sb.append("${c.getString(0)}: ${c.getString(1).take(50)} | ")
+            }
+            if (sb.isEmpty()) "No recent SMS." else sb.toString()
+        } catch (_: Exception) { "SMS permission required." }
+    }
+
+    fun readCallLogs(): String {
+        return try {
+            val sb = StringBuilder()
+            ctx.contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf("number", "type"), null, null, "date DESC LIMIT 5")?.use { c ->
+                while (c.moveToNext()) sb.append("${c.getString(0)} | ")
+            }
+            if (sb.isEmpty()) "No recent calls." else "Recent calls: $sb"
+        } catch (_: Exception) { "Call log permission required." }
+    }
+
+    fun readClipboard(): String {
+        return try {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.primaryClip?.getItemAt(0)?.text?.toString() ?: "Clipboard empty."
+        } catch (_: Exception) { "Clipboard unavailable." }
+    }
+
     fun getBatteryStatus(): String {
         val intent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
